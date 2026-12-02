@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- primary: warna aksen ikon notifikasi -->
+    <color name="notifikasi_aksen">#2E4BD6</color>
+    <!-- primary: latar ikon aplikasi, sama dengan splash -->
+    <color name="ic_launcher_latar">#2E4BD6</color>
+</resources>

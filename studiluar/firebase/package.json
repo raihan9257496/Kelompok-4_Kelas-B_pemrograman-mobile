@@ -1,0 +1,22 @@
+{
+  "name": "studiluar-firebase",
+  "version": "1.0.0",
+  "description": "Firestore rules, indexes, seed data, dan tes rules untuk StudiLuar",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project studiluar-rules-test \"node --test test/\"",
+    "seed": "node scripts/seed.mjs",
+    "make-admin": "node scripts/seed.mjs --admin",
+    "kirim-info": "node scripts/kirim-info.mjs",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-admin": "^14.5.1",
+    "firebase-tools": "^15.37.0"
+  },
+  "private": true
+}

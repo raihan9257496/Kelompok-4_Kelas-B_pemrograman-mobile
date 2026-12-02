@@ -1,0 +1,152 @@
+rules_version = '2';
+
+// StudiLuar — Firestore Security Rules
+// Peran: tamu (belum login), pelajar (default saat register), admin (diangkat lewat skrip/Console).
+// Aturan utama:
+//   - Siapa pun boleh membaca beasiswa; hanya admin yang boleh menulisnya.
+//   - Pelajar hanya bisa membaca dan menulis data miliknya sendiri (profil, incaran, ikuti).
+//   - Role tidak bisa diatur sendiri saat register dan tidak bisa diubah oleh pemiliknya.
+//   - Email wajib terverifikasi untuk semua penulisan, kecuali membuat profil saat register
+//     (profil dibuat sebelum link verifikasi diklik).
+//   - Field email di profil selalu disamakan dengan email akun Auth (dipakai saat ganti email).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isVerified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedSelf(uid) {
+      return isSelf(uid) && isVerified();
+    }
+
+    function userDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function isAdmin() {
+      return isVerified() && exists(userDoc()) && get(userDoc()).data.role == 'admin';
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function isShortString(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    function isCountryCode(v) {
+      return v is string && v.matches('^[A-Z]{2}$');
+    }
+
+    // ---------- users/{uid} ----------
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+
+      // Register: dokumen dibuat oleh pemiliknya, role wajib 'pelajar'.
+      // Belum perlu terverifikasi: dokumen dibuat tepat setelah akun Auth dibuat.
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['nama', 'email', 'role', 'dibuatPada'])
+        && request.resource.data.keys().hasAll(['nama', 'email', 'role', 'dibuatPada'])
+        && isShortString(request.resource.data.nama, 1, 80)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'pelajar'
+        && request.resource.data.dibuatPada == request.time;
+
+      // Pemilik (terverifikasi) hanya boleh mengubah nama dan email.
+      // Email setelah ditulis harus sama dengan email akun Auth, jadi hanya bisa dipakai untuk
+      // menyinkronkan profil setelah ganti email lewat verifyBeforeUpdateEmail().
+      // Admin hanya boleh mengubah role orang lain (bukan dirinya sendiri).
+      allow update: if (isVerifiedSelf(uid)
+          && changedOnly(['nama', 'email'])
+          && isShortString(request.resource.data.nama, 1, 80)
+          && request.resource.data.email == request.auth.token.email)
+        || (isAdmin()
+          && request.auth.uid != uid
+          && changedOnly(['role'])
+          && request.resource.data.role in ['pelajar', 'admin']);
+
+      allow delete: if false;
+
+      // ---------- users/{uid}/incaran/{kampusId} ----------
+      // kampusId = domain utama kampus dari dataset Hipolabs, misalnya "kyoto-u.ac.jp".
+      match /incaran/{kampusId} {
+        function validIncaran() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['nama', 'kodeNegara', 'namaNegara', 'situs', 'status', 'dokumen', 'dibuatPada', 'diperbaruiPada'])
+            && d.keys().hasAll(['nama', 'kodeNegara', 'status', 'dibuatPada', 'diperbaruiPada'])
+            && isShortString(d.nama, 1, 200)
+            && isCountryCode(d.kodeNegara)
+            && d.status in ['riset', 'berkas', 'daftar', 'diterima', 'ditolak']
+            && (!('dokumen' in d) || d.dokumen is map)
+            && d.diperbaruiPada == request.time;
+        }
+
+        allow read: if isSelf(uid);
+        allow delete: if isVerifiedSelf(uid);
+        allow create: if isVerifiedSelf(uid) && validIncaran()
+          && request.resource.data.dibuatPada == request.time;
+        allow update: if isVerifiedSelf(uid) && validIncaran()
+          && request.resource.data.dibuatPada == resource.data.dibuatPada;
+      }
+
+      // ---------- users/{uid}/ikuti/{beasiswaId} ----------
+      // Disalin (nama, deadline) supaya pengingat lokal bisa dijadwalkan ulang tanpa query tambahan.
+      match /ikuti/{beasiswaId} {
+        allow read: if isSelf(uid);
+        allow delete: if isVerifiedSelf(uid);
+        allow create: if isVerifiedSelf(uid)
+          && exists(/databases/$(database)/documents/beasiswa/$(beasiswaId))
+          && request.resource.data.keys().hasOnly(['beasiswaId', 'nama', 'deadline', 'dibuatPada'])
+          && request.resource.data.beasiswaId == beasiswaId
+          && isShortString(request.resource.data.nama, 1, 120)
+          && request.resource.data.deadline is timestamp
+          && request.resource.data.dibuatPada == request.time;
+        allow update: if false;
+      }
+    }
+
+    // Admin menghitung jumlah pengikut per beasiswa lewat collection group query + count().
+    match /{path=**}/ikuti/{beasiswaId} {
+      allow read: if isAdmin();
+    }
+
+    // ---------- beasiswa/{id} ----------
+    match /beasiswa/{id} {
+      function validBeasiswa() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['nama', 'kodeNegara', 'namaNegara', 'jenjang', 'cakupan', 'deadline', 'persyaratan', 'linkResmi', 'dibuatOleh', 'dibuatPada', 'diperbaruiPada'])
+          && d.keys().hasAll(['nama', 'kodeNegara', 'namaNegara', 'jenjang', 'deadline', 'persyaratan', 'linkResmi', 'dibuatOleh', 'dibuatPada', 'diperbaruiPada'])
+          && isShortString(d.nama, 3, 120)
+          && isCountryCode(d.kodeNegara)
+          && isShortString(d.namaNegara, 2, 60)
+          && d.jenjang in ['S1', 'S2', 'S3']
+          && (!('cakupan' in d) || isShortString(d.cakupan, 1, 60))
+          && d.deadline is timestamp
+          && d.persyaratan is list && d.persyaratan.size() <= 20
+          && d.linkResmi is string && d.linkResmi.matches('^https://.+')
+          && d.diperbaruiPada == request.time;
+      }
+
+      allow read: if true;
+      allow create: if isAdmin() && validBeasiswa()
+        && request.resource.data.dibuatOleh == request.auth.uid
+        && request.resource.data.dibuatPada == request.time;
+      allow update: if isAdmin() && validBeasiswa()
+        && request.resource.data.dibuatOleh == resource.data.dibuatOleh
+        && request.resource.data.dibuatPada == resource.data.dibuatPada;
+      allow delete: if isAdmin();
+    }
+  }
+}

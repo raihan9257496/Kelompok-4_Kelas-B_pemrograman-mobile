@@ -1,0 +1,39 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "beasiswa",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kodeNegara", "order": "ASCENDING" },
+        { "fieldPath": "deadline", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "beasiswa",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "jenjang", "order": "ASCENDING" },
+        { "fieldPath": "deadline", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "beasiswa",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kodeNegara", "order": "ASCENDING" },
+        { "fieldPath": "jenjang", "order": "ASCENDING" },
+        { "fieldPath": "deadline", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "ikuti",
+      "fieldPath": "beasiswaId",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    }
+  ]
+}

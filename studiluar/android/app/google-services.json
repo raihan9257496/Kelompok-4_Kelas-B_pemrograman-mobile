@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "58179895862",
+    "project_id": "studiluar",
+    "storage_bucket": "studiluar.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:58179895862:android:a2a3f9c85482a0839f0e97",
+        "android_client_info": {
+          "package_name": "id.studiluar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC7855UpYVfzSiyvuJVHeJtFBzk1r1dM-s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
